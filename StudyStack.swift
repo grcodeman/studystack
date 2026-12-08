@@ -276,7 +276,13 @@ struct StackView: View {
             header
             if !stack.isCollapsed {
                 Divider()
-                if stack.cards.isEmpty { empty } else { list }
+                if stack.cards.isEmpty {
+                    empty
+                } else {
+                    list
+                    Divider()
+                    footer
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -308,6 +314,15 @@ struct StackView: View {
     private var summary: String {
         if stack.thinkingCount > 0 { return "\(stack.thinkingCount) thinking" }
         return stack.cards.isEmpty ? "" : "\(stack.cards.count)"
+    }
+
+    /// Kept away from minimize and close, so a misclick can't wipe the Stack.
+    private var footer: some View {
+        Button("Clear All") { withAnimation(.easeOut(duration: 0.2)) { stack.clear() } }
+            .controlSize(.small)
+            .help("Remove every card and stop anything still thinking")
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .padding(.horizontal, 12).padding(.vertical, 8)
     }
 
     private var empty: some View {
@@ -472,7 +487,7 @@ struct StudyStackApp: App {
             Button("Snapshot", systemImage: "camera.viewfinder", action: stack.snapshot)
             Button("Show Stack", systemImage: "square.stack", action: stack.show)
             Divider()
-            Button("Clear Stack", systemImage: "trash", action: stack.clear).disabled(stack.cards.isEmpty)
+            Button("Clear All", systemImage: "trash", action: stack.clear).disabled(stack.cards.isEmpty)
             Divider()
             Button("Quit Study Stack") { stack.clear(); NSApp.terminate(nil) }
         } label: {

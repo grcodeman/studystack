@@ -18,7 +18,7 @@ Click the stack icon in the menu bar:
 
 - **Snapshot** opens the Cmd+Shift+5 toolbar. Select a question and press Capture.
 - **Show Stack** brings the panel back after you close or minimize it.
-- **Clear Stack** removes every card and stops anything still running.
+- **Clear All** removes every card and stops anything still running. It's also at the bottom of the Stack.
 
 The Stack isn't saved when you quit.
 
