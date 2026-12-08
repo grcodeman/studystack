@@ -1,0 +1,5 @@
+claude-agent-sdk
+numpy
+sympy
+scipy
+pandas
