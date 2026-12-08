@@ -7,7 +7,26 @@ struct Answer: Decodable {
     let found: Bool
     let number, question, details: String
     let choices: [String]
-    let answer, why: String
+    let questionTables: [DataTable]
+    let answer: String
+    let answerTables: [DataTable]
+    let why: String
+}
+
+struct DataTable: Decodable {
+    let title: String
+    let columns: [String]
+    let rows: [[String]]
+
+    var columnCount: Int { max(columns.count, rows.map(\.count).max() ?? 0) }
+
+    /// Rows can come back uneven, so a missing cell is blank.
+    func cell(_ row: [String], _ column: Int) -> String { row.indices.contains(column) ? row[column] : "" }
+
+    func isNumeric(_ column: Int) -> Bool {
+        let values = rows.map { cell($0, column) }.filter { $0.contains { $0.isLetter || $0.isNumber } }
+        return !values.isEmpty && !values.contains { $0.contains(where: \.isLetter) }
+    }
 }
 
 /// One line of solve.py output.
@@ -171,10 +190,12 @@ final class Stack {
         }
         solvers[id] = solver
 
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
         Task {
             do {
                 for try await line in output.fileHandleForReading.bytes.lines {
-                    guard let message = try? JSONDecoder().decode(SolverMessage.self, from: Data(line.utf8)) else { continue }
+                    guard let message = try? decoder.decode(SolverMessage.self, from: Data(line.utf8)) else { continue }
                     update(id) { $0.state = Self.state(for: message) }
                 }
             } catch {}
@@ -355,7 +376,7 @@ struct StackView: View {
             }
             .onChange(of: stack.cards.last?.id, initial: true) { old, new in
                 guard let new else { return }
-                withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(new, anchor: .bottom) }
+                withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(new, anchor: .top) }
             }
         }
     }
@@ -364,11 +385,12 @@ struct StackView: View {
 struct CardView: View {
     let card: Card
     let retry, dismiss: () -> Void
+    static let numberWidth: CGFloat = 32
     @State private var showsQuestion = false
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 0) {
-            number.frame(width: 32, alignment: .leading)
+            number.frame(width: Self.numberWidth, alignment: .leading)
             VStack(alignment: .leading, spacing: 6) { content }
                 .frame(maxWidth: .infinity, alignment: .leading)
             IconButton("Dismiss", icon: "xmark", size: .small, action: dismiss)
@@ -397,6 +419,12 @@ struct CardView: View {
         }
     }
 
+    /// Tables can need the room, so they may reach past the number and dismiss columns to the card's edges.
+    private func tables(_ tables: [DataTable]) -> some View {
+        ForEach(tables.indices, id: \.self) { TableView(table: tables[$0]) }
+            .padding(.leading, -Self.numberWidth).padding(.trailing, -16).padding(.vertical, 4)
+    }
+
     @ViewBuilder private var content: some View {
         switch card.state {
         case .thinking(let status):
@@ -411,6 +439,7 @@ struct CardView: View {
         case .solved(let answer):
             Text(answer.answer).font(.title3.weight(.semibold))
                 .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            tables(answer.answerTables)
             Text(answer.why).font(.callout)
                 .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
             Button { withAnimation(.easeOut(duration: 0.2)) { showsQuestion.toggle() } } label: {
@@ -426,12 +455,93 @@ struct CardView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(answer.question)
                     if !answer.details.isEmpty { Text(answer.details) }
+                    tables(answer.questionTables)
                     if !answer.choices.isEmpty { Text(answer.choices.joined(separator: "\n")) }
                 }
-                .font(.subheadline).foregroundStyle(.secondary)
+                .font(.subheadline)
                 .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
             }
         }
+    }
+}
+
+struct TableView: View {
+    let table: DataTable
+    @State private var hasMore = true
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            titled.padding(.leading, CardView.numberWidth).padding(.trailing, 16)  // lined up with the card's text
+            titled
+            ScrollView(.horizontal) { titled.padding(.bottom, 10) }  // room for the scroll bar
+                .scrollIndicatorsFlash(onAppear: true)
+                .onScrollGeometryChange(for: Bool.self) {
+                    $0.contentOffset.x + $0.containerSize.width < $0.contentSize.width - 1
+                } action: { hasMore = $1 }
+                .mask {  // fade the edge while there are columns past it
+                    HStack(spacing: 0) {
+                        Color.black
+                        LinearGradient(colors: [.black, hasMore ? .clear : .black], startPoint: .leading, endPoint: .trailing)
+                            .frame(width: 40)
+                    }
+                }
+        }
+        .font(.subheadline)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var titled: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if !table.title.isEmpty { Text(table.title).fontWeight(.semibold) }
+            grid
+        }
+    }
+
+    private var grid: some View {
+        Grid(alignment: .topLeading, horizontalSpacing: 12, verticalSpacing: 5) {
+            if table.columns.contains(where: { !$0.isEmpty }) {
+                GridRow(alignment: .bottom) {
+                    ForEach(0..<table.columnCount, id: \.self) { column in
+                        text(table.cell(table.columns, column), column).fontWeight(.semibold)
+                    }
+                }
+                Divider().gridCellUnsizedAxes(.horizontal)
+            }
+            ForEach(table.rows.indices, id: \.self) { row in
+                GridRow {
+                    ForEach(0..<table.columnCount, id: \.self) { column in
+                        let heading = table.cell(table.columns, column), value = table.cell(table.rows[row], column)
+                        text(value, column).accessibilityLabel(heading.isEmpty ? value : "\(heading): \(value)")
+                    }
+                }
+            }
+        }
+    }
+
+    /// Numbers line up on the right.
+    private func text(_ value: String, _ column: Int) -> some View {
+        let isNumeric = table.isNumeric(column)
+        return NaturalWidth(limit: 150) {
+            Text(value)
+                .monospacedDigit()
+                .multilineTextAlignment(isNumeric ? .trailing : .leading)
+                .textSelection(.enabled)
+        }
+        .gridColumnAlignment(isNumeric ? .trailing : .leading)
+    }
+}
+
+/// Takes the width its content wants up to a limit, then wraps. A Grid would otherwise squeeze columns until numbers break.
+struct NaturalWidth: Layout {
+    let limit: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = min(limit, subviews[0].sizeThatFits(.unspecified).width.rounded(.up))
+        return subviews[0].sizeThatFits(ProposedViewSize(width: width, height: nil))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
 }
 
