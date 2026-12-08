@@ -1,6 +1,8 @@
 # Study Stack
 
-A macOS menu bar app for working through study guides. Snapshot a question, and Claude's answer lands in a floating glass panel beside your work.
+A macOS menu bar app for checking your work on practice material. Snapshot a question you've worked through, then compare your answer with Claude's in a floating glass panel.
+
+Built for study guides and practice problems, not graded work.
 
 ![The Stack floating over a study guide, with a completed table, a multiple choice answer and a third question in progress](docs/hero.png)
 
@@ -8,7 +10,7 @@ A macOS menu bar app for working through study guides. Snapshot a question, and 
 - **The answer, then a short why.** The original question is one click away on every card.
 - **Math gets checked.** Claude is told to verify calculations in Python before answering.
 - **Tables stay tables,** both in the question and in the answer.
-- **Stays out of the way.** The Stack floats over full-screen apps without taking focus. You can resize, minimize or close it.
+- **Your study guide stays open.** The Stack floats beside your questions, even when the guide is full screen, so you keep your place. You can resize, minimize or close it.
 
 ![Three dark mode panels: a question being checked with Python, a completed table, and an answer with its question open](docs/cards.png)
 
