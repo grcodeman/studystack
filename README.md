@@ -26,8 +26,8 @@ You need:
 Then run:
 
 ```sh
-git clone https://github.com/grcodeman/study-guide-assist.git
-cd study-guide-assist
+git clone https://github.com/grcodeman/studystack.git
+cd studystack
 ./build.sh
 ```
 
